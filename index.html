@@ -101,6 +101,7 @@ function human(top,pant,cop){
 }
 function pose(h,t,air,slide){h.legs.forEach((l,i)=>{const w=Math.sin(t+i*Math.PI);l.a.rotation.x=slide?.4-i*.3:air?(i?-.4:1):w*.85;l.b.rotation.x=slide?-.1:air?-1.3:-.25-Math.max(0,Math.cos(t+i*Math.PI))*1.3});
  h.arms.forEach((a,i)=>{const w=-Math.sin(t+i*Math.PI);a.a.rotation.x=air?2:slide?-.6:w*.9;a.b.rotation.x=1.2})}
+function stand(){[...officer.legs,...officer.arms].forEach(l=>{l.a.rotation.x=0;l.b.rotation.x=0})}
 const runner=human(jacket,0x2f3640),hero=runner.g,body=runner.body;scene.add(hero);
 const officer=human(0x1c2a47,0x141d30,true),cop=officer.g;scene.add(cop);
 
@@ -154,21 +155,25 @@ function obstacle(type,lane,z){
  else if(type=='snow'){M('rock',0xffffff,2.2,1.7,1.5,0,.15,0,g)}
  else if(type=='gap'){o.h=.2;o.len=2;M('box',0x050505,2,.1,2.4,0,.06,0,g);for(const s of[-1.3,1.3])M('box',0xd9362f,2,.2,.2,0,.15,s,g)}
  else{for(const y of[.45,.9])M('box',y<.6?0xffffff:0xd9362f,2.1,.3,.25,0,y,0,g);for(const x of[-.9,.9])M('box',0x5a3d28,.2,1,.3,x,.5,0,g)}
+ o.lane=lane;o.k=type=='train'?1.3:1;
+ o.boxes=type=='train'?[[0,6.6],[-6.6,-.2]]:type=='wagon'?[[-3.2,3.2]]:[[-o.len/2,o.len/2]];
  g.position.set(LX[lane],0,z);scene.add(g);obs.push(o)
 }
 function item(t,lane,z){const c={coin:0xffc83d,magnet:0xd9362f,boost:0x39d353,shield:0x35b6ff}[t];const m=M(t=='coin'?'cyl':'rock',c,.8,t=='coin'?.14:.8,.8,LX[lane],1.1,z);if(t=='coin')m.rotation.x=1.57;items.push({m,t})}
+function fits(type,lane,z){const k=type=='train'?1.3:1,half=t=>t=='train'?6.6:t=='wagon'?3.2:1.2;
+ return obs.every(o=>o.lane!=lane||!(o.k>k&&o.g.position.z-6.6<z+5)&&Math.abs(-o.g.position.z/o.k+z)>half(type)/k+half(o.type)/o.k+6)}
 function row(z){
  const free=R()*3|0,zi=run.zi;let train=false;
  for(let l=0;l<3;l++){if(l==free||R()>.68)continue;
   let t=pick(['wagon','train','rock','beam','log','barrier','gap',zi==1||zi==4?'snow':'log',zi==2?'fall':'barrier']);
   if(t=='train'){if(train)t='wagon';train=true}
-  obstacle(t,l,t=='train'?z*1.3:z)}
+  if(fits(t,l,z))obstacle(t,l,t=='train'?z*1.3:z)}
  for(let i=0;i<5;i++)item('coin',free,z+9-i*1.8);
  if(R()<.09)item(pick(['magnet','boost','shield']),free,z-3)
 }
 function reset(){
  obs.forEach(o=>scene.remove(o.g));items.forEach(i=>scene.remove(i.m));obs=[];items=[];
- P={lane:1,y:0,vy:0,slide:0,t:0};run={d:0,coins:0,score:0,zi:0,next:30,magnet:0,boost:0,shield:0,safe:0,die:0,step:0,beat:0,note:0,banner:3,gap:4,shake:0};cop.position.set(0,0,4);
+ P={lane:1,y:0,vy:0,slide:0,t:0};run={d:0,coins:0,score:0,zi:0,next:30,magnet:0,boost:0,shield:0,safe:0,die:0,step:0,beat:0,note:0,banner:3,gap:4,shake:0,cause:'',tripped:'',side:null};stand();cop.position.set(0,0,4);
  segs.forEach((s,i)=>{s.position.z=20-i*20;build(s,0)});hero.position.set(0,0,0);body.rotation.set(0,0,0);tint()
 }
 function act(a){
@@ -195,7 +200,7 @@ function show(s){
  if(s=='menu')h=`<h1>Mountain Rush</h1><p>Himalayan run</p><p>Best ${save.best} and ${save.wallet} coins banked</p>${b('go','Play','go')}<select id="of" aria-label="Character">${['Summit orange','Glacier teal','Twilight violet'].map((n,i)=>`<option value="${i}" ${i==save.outfit?'selected':''}>Runner: ${n}</option>`).join('')}</select>${b('set','Settings and sound')}<p>Arrows or WASD, or swipe</p>`;
  if(s=='set')h=`<h1>Settings</h1>${sound}${check('hq','High quality and shadows')}${b('menu','Back')}`;
  if(s=='pause')h=`<h1>Paused</h1>${b('resume','Resume','go')}${sound}${b('menu','Main menu')}`;
- if(s=='over')h=`<h1>Caught!</h1><p>Score ${run.score|0}</p><p>Coins ${run.coins}</p><p>Distance ${run.d|0} m</p><p>Best ${save.best}</p>${b('go','Restart','go')}${b('menu','Main menu')}`;
+ if(s=='over')h=`<h1>${{train:'Train crash',rock:'Rock crash',fall:'Falling rock',caught:'Caught!'}[run.cause]}</h1><p>${{train:'You ran into a train.',rock:'You ran into a large rock.',fall:'A falling rock hit you.',caught:'You hit a '+{barrier:'barrier',beam:'low beam',log:'fallen tree',snow:'snow pile',gap:'broken track'}[run.tripped]+' and the officer caught you.'}[run.cause]}</p><p>Score ${run.score|0}</p><p>Coins ${run.coins}</p><p>Distance ${run.d|0} m</p><p>Best ${save.best}</p>${b('go','Restart','go')}${b('menu','Main menu')}`;
  $('ui').innerHTML=h?`<div class="card"><div class="flags"></div>${h}</div>`:'';
 }
 $('ui').onclick=e=>{const a=e.target.dataset.a;if(!a)return;audio();tone(600,.08);if(a=='go'){reset();show('play')}else if(a=='resume')show('play');else{if(a=='menu')reset();show(a)}};
@@ -222,12 +227,18 @@ function update(dt){
  bubble.visible=run.shield>0||boost;
  for(let i=obs.length-1;i>=0;i--){const o=obs[i],p=o.g.position;p.z+=dz*(o.type=='train'?1.3:1);
   if(o.type=='fall')p.y=Math.max(0,(-p.z-18)*.35);
-  const hit=Math.abs(p.x-hero.position.x)<1.25&&Math.abs(p.z)<o.len/2+.35&&p.y<2&&(o.kind=='block'?P.y<2.7:o.kind=='slide'?!sl||P.y>.5:P.y<o.h*.8);
-  if(hit&&run.safe<=0){scene.remove(o.g);obs.splice(i,1);tone(160,.4,'sawtooth',.15,40);
-   if(boost)continue;if(run.shield>0){run.shield=0;run.safe=1;continue}
-   run.shake=.4;if(o.kind!='block'){run.gap-=1.8;run.safe=1;if(run.gap>1.2){tone(700,.5,'square',.06,500);continue}}
+  const step=dz*o.k,near=o.boxes.some(([m,n])=>p.z+m-.3<0&&p.z-step+n+.3>0);
+  const hit=!o.hit&&near&&Math.abs(p.x-hero.position.x)<1.25&&p.y<2&&(o.kind=='block'?P.y<2.7:o.kind=='slide'?!sl||P.y>.5:P.y<o.h*.8);
+  if(hit&&run.safe<=0){tone(160,.4,'sawtooth',.15,40);
+   if(boost||run.shield>0){if(!boost){run.shield=0;run.safe=1}scene.remove(o.g);obs.splice(i,1);continue}
+   o.hit=true;run.shake=.4;
+   if(o.kind!='block'){run.gap-=1.8;run.safe=1;if(run.gap>1.2){tone(700,.5,'square',.06,500);continue}run.cause='caught';run.tripped=o.type}
+   else{run.cause=o.type=='rock'||o.type=='fall'?o.type:'train';
+    const front=p.z+Math.max(...o.boxes.map(q=>q[1]));
+    if(front<2.5)p.z-=front+.45;else run.side=p.x+(hero.position.x<p.x?-1.5:1.5)}
    state='dying';run.die=1.4;return}
-  if(p.z>14){run.gap=Math.min(4.2,run.gap+.15);scene.remove(o.g);obs.splice(i,1)}}
+  if(o.k==1&&p.z>2&&obs.some(t=>t.k>1&&t.lane==o.lane&&t.g.position.z+6.6>=p.z-o.len/2)){scene.remove(o.g);obs.splice(i,1);continue}
+  if(p.z>14){if(!o.hit)run.gap=Math.min(4.2,run.gap+.15);scene.remove(o.g);obs.splice(i,1)}}
  for(let i=items.length-1;i>=0;i--){const{m,t}=items[i],p=m.position;p.z+=dz;m.rotation.z+=dt*4;
   if(t=='coin'&&run.magnet>0&&p.z>-18&&p.z<3){const k=Math.min(1,dt*12);p.x+=(hero.position.x-p.x)*k;p.y+=(P.y+1-p.y)*k;p.z+=-p.z*k}
   const got=Math.abs(p.x-hero.position.x)<1&&Math.abs(p.z)<1&&p.y>P.y-.4&&p.y<P.y+(sl?1.5:2.6);
@@ -242,7 +253,12 @@ let last=0;
 function loop(now){
  requestAnimationFrame(loop);const dt=Math.min(.033,(now-last)/1000);last=now;
  if(state=='play')update(dt);
- if(state=='dying'){run.die-=dt;body.rotation.x+=(-1.45-body.rotation.x)*dt*7;cop.position.x+=(hero.position.x-cop.position.x)*dt*5;cop.position.z+=(1.1-cop.position.z)*dt*5;pose(officer,now/90);hero.position.y=Math.max(0,hero.position.y-dt*5);if(run.die<=0){tone(300,.9,'sawtooth',.1,60);over()}}
+ if(state=='dying'){run.die-=dt;body.rotation.x+=(-1.45-body.rotation.x)*dt*7;const k=Math.min(1,dt*4),got=run.cause=='caught';
+  if(run.side!==null)hero.position.x+=(run.side-hero.position.x)*Math.min(1,dt*10);
+  cop.position.x+=(hero.position.x+(got?0:hero.position.x>0?-1.8:1.8)-cop.position.x)*k;cop.position.y-=cop.position.y*k;
+  if(got){cop.position.z+=(.95-cop.position.z)*k;if(cop.position.z>1.4)pose(officer,now/90);else{stand();officer.arms.forEach(a=>a.a.rotation.x=1.5)}}
+  else{cop.position.z+=(Math.max(3.2,cop.position.z)-cop.position.z)*k;stand()}
+  hero.position.y=Math.max(0,hero.position.y-dt*5);if(run.die<=0){tone(300,.9,'sawtooth',.1,60);over()}}
  animate(dt);const z=Z[run.zi],c=new THREE.Color(z.sky);scene.background.lerp(c,dt);scene.fog.color.copy(scene.background);scene.fog.far+=(z.far-scene.fog.far)*dt;
  const moving=state=='play',t=now/1000;
  river.material.map=sea;sea.offset.y=t*.05;flow.offset.y=t*.8;
