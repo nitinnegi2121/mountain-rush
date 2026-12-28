@@ -25,6 +25,7 @@ label{display:block;margin-top:8px;text-align:left}
 <div id="hud" hidden><span id="sc"></span><span id="co"></span><span id="di"></span><button id="pb">Pause</button></div>
 <div id="pw"></div><div id="ui"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script>
 const $=id=>document.getElementById(id),R=Math.random,pick=a=>a[R()*a.length|0],LX=[-2.4,0,2.4];
 let save={best:0,wallet:0,outfit:0,sound:true,music:true,hq:true};
@@ -128,6 +129,18 @@ const passing=new THREE.Group();coach(passing,0xb3261e,4,true);coach(passing,0x2
 const puffs=[...Array(8)].map(()=>{const p=new THREE.Mesh(G.sph,new THREE.MeshLambertMaterial({color:0xdddddd,transparent:true,opacity:.5}));scene.add(p);return p});
 const clouds=[...Array(9)].map(()=>{const c=new THREE.Group();for(let i=0;i<4;i++){const m=M('sph',0xffffff,9+R()*7,3+R()*3,6,i*4.5,R()*2,0,c);m.castShadow=m.receiveShadow=false}c.position.set(R()*160-80,25+R()*15,-60-R()*120);scene.add(c);return c});
 const birds=[...Array(7)].map((_,i)=>{const b=new THREE.Group();for(const d of[-1,1])M('box',0x222222,.7,.05,.22,d*.33,0,0,b);b.position.set(i*2-6,10+R()*4,-45-R()*20);scene.add(b);return b});
+let hiker,mixer,clip,tints=[];const acts={};
+function tint(){jacket.color.setHex(COL[save.outfit]);tints.forEach(m=>m.color.setHex(COL[save.outfit]))}
+function anim(n){const a=acts[n];if(!a||clip===a)return;if(clip)clip.fadeOut(.12);clip=a.reset().fadeIn(.12).play()}
+if(THREE.GLTFLoader)new THREE.GLTFLoader().load('assets/runner.glb',gl=>{
+ const m=gl.scene,drop=[];m.traverse(o=>{if(/Knife|Crossbow|Throwable|Cape/.test(o.name))drop.push(o);else if(o.isMesh){o.castShadow=true;o.frustumCulled=false;if(/Body|Arm/.test(o.name)){o.material=o.material.clone();tints.push(o.material)}}});
+ drop.forEach(o=>o.parent.remove(o));const b=new THREE.Box3().setFromObject(m);m.scale.setScalar(2.4/(b.max.y-b.min.y));m.rotation.y=Math.PI;
+ mixer=new THREE.AnimationMixer(m);for(const c of gl.animations)acts[c.name]=mixer.clipAction(c);
+ acts.Death_A.setLoop(THREE.LoopOnce);acts.Death_A.clampWhenFinished=true;
+ hiker=m;hero.add(m);body.visible=false;tint()},undefined,e=>console.warn('Runner model failed, using fallback',e));
+function animate(dt){if(!hiker||state=='pause')return;const dead=state=='dying'||state=='over',sl=!dead&&P.slide>0;
+ anim(dead?'Death_A':P.y>0?'Jump_Idle':state=='play'?'Running_A':'Idle');
+ hiker.rotation.x=sl?1.25:0;hiker.position.y=sl?.35:0;acts.Running_A.timeScale=1+Math.min(.6,run.d/4000);mixer.update(dt)}
 let state='menu' ,obs=[],items=[],P,run;
 function obstacle(type,lane,z){
  const g=new THREE.Group(),o={g,type,h:1,len:1,kind:'jump'};
@@ -154,7 +167,7 @@ function row(z){
 function reset(){
  obs.forEach(o=>scene.remove(o.g));items.forEach(i=>scene.remove(i.m));obs=[];items=[];
  P={lane:1,y:0,vy:0,slide:0,t:0};run={d:0,coins:0,score:0,zi:0,next:30,magnet:0,boost:0,shield:0,safe:0,die:0,step:0,beat:0,note:0,banner:3,gap:4,shake:0};cop.position.set(0,0,4);
- segs.forEach((s,i)=>{s.position.z=20-i*20;build(s,0)});hero.position.set(0,0,0);body.rotation.set(0,0,0);jacket.color.setHex(COL[save.outfit])
+ segs.forEach((s,i)=>{s.position.z=20-i*20;build(s,0)});hero.position.set(0,0,0);body.rotation.set(0,0,0);tint()
 }
 function act(a){
  if(state!='play')return;
@@ -184,7 +197,7 @@ function show(s){
  $('ui').innerHTML=h?`<div class="card"><div class="flags"></div>${h}</div>`:'';
 }
 $('ui').onclick=e=>{const a=e.target.dataset.a;if(!a)return;audio();tone(600,.08);if(a=='go'){reset();show('play')}else if(a=='resume')show('play');else{if(a=='menu')reset();show(a)}};
-$('ui').onchange=e=>{const k=e.target.dataset.k;if(k){save[k]=e.target.checked;if(k=='hq')quality()}if(e.target.id=='of'){save.outfit=+e.target.value;jacket.color.setHex(COL[save.outfit])}store()};
+$('ui').onchange=e=>{const k=e.target.dataset.k;if(k){save[k]=e.target.checked;if(k=='hq')quality()}if(e.target.id=='of'){save.outfit=+e.target.value;tint()}store()};
 
 function over(){save.best=Math.max(save.best,run.score|0);save.wallet+=run.coins;store();show('over')}
 function update(dt){
@@ -228,7 +241,7 @@ function loop(now){
  requestAnimationFrame(loop);const dt=Math.min(.033,(now-last)/1000);last=now;
  if(state=='play')update(dt);
  if(state=='dying'){run.die-=dt;body.rotation.x+=(-1.45-body.rotation.x)*dt*7;cop.position.x+=(hero.position.x-cop.position.x)*dt*5;cop.position.z+=(1.1-cop.position.z)*dt*5;pose(officer,now/90);hero.position.y=Math.max(0,hero.position.y-dt*5);if(run.die<=0){tone(300,.9,'sawtooth',.1,60);over()}}
- const z=Z[run.zi],c=new THREE.Color(z.sky);scene.background.lerp(c,dt);scene.fog.color.copy(scene.background);scene.fog.far+=(z.far-scene.fog.far)*dt;
+ animate(dt);const z=Z[run.zi],c=new THREE.Color(z.sky);scene.background.lerp(c,dt);scene.fog.color.copy(scene.background);scene.fog.far+=(z.far-scene.fog.far)*dt;
  const moving=state=='play',t=now/1000;
  river.material.map=sea;sea.offset.y=t*.05;flow.offset.y=t*.8;
  lampR.color.setHex(t%4<2?0xff3020:0x400808);lampG.color.setHex(t%4<2?0x083010:0x30ff60);
