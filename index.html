@@ -28,6 +28,7 @@ label{display:block;margin-top:8px;text-align:left}
 <div id="pw"></div><div id="ui"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="js/modes.js"></script>
 <script>
 const $=id=>document.getElementById(id),R=Math.random,pick=a=>a[R()*a.length|0],LX=[-2.4,0,2.4];
 let save={best:0,wallet:0,outfit:0,sound:true,music:true,hq:true};
@@ -54,10 +55,23 @@ const Z=[
 {n:'High altitude',sky:0xb9d8ee,g:0xcfe6f5,far:100,w:'snow'}];
 
 const river=M('box',0x2479a8,400,1,400,0,-18,-100);
-for(const x of LX)for(const d of[-.6,.6])M('box',0xb8c0c8,.1,.14,300,x+d,.02,-100);
 function pine(p,x,z,snow){const h=2+R()*3;M('cyl',0x6b4a2b,.35,1,.35,x,0,z,p);for(let i=0;i<3;i++)M('cone',snow&&i==2?0xffffff:0x1f5e3a,2.2-i*.5,h*.45,2.2-i*.5,x,.8+i*h*.25,z,p)}
-function build(s,zi){
- s.clear();const snow=zi==1||zi==4,n=segN++,tunnel=zi==1&&n%12<4;
+// Scenery is merged to one mesh per material and cached, so recycling allocates no geometry.
+function bake(group){group.updateMatrixWorld(true);const parts=new Map();
+ group.traverse(o=>{if(!o.isMesh)return;const k=o.material.uuid+o.castShadow;if(!parts.has(k))parts.set(k,{m:o.material,c:o.castShadow,g:[]});
+  parts.get(k).g.push((o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()).applyMatrix4(o.matrixWorld))});
+ return[...parts.values()].map(p=>{const out=new THREE.BufferGeometry();
+  for(const[n,size]of[['position',3],['normal',3],['uv',2]]){const a=new Float32Array(p.g.reduce((t,g)=>t+g.attributes.position.count*size,0));let at=0;
+   for(const g of p.g){if(g.attributes[n])a.set(g.attributes[n].array,at);at+=g.attributes.position.count*size}out.setAttribute(n,new THREE.BufferAttribute(a,size))}
+  const mesh=new THREE.Mesh(out,p.m);mesh.castShadow=p.c;mesh.receiveShadow=true;return mesh})}
+const chunks={},zoneAt=d=>(Math.max(0,d)/350|0)%5;
+// d is the segment's distance along the course
+function dress(s,d){const mode=modeAt(d),zi=zoneAt(d),n=segN++,tunnel=zi==1&&n%12<4,sig=n%5==0,key=[mode,zi,tunnel,sig,n%4].join();
+ if(!chunks[key]){const t=new THREE.Group();MODES[mode].build(t,zi,tunnel,sig,n%4);chunks[key]=bake(t)}
+ s.clear();for(const m of chunks[key])s.add(m.clone());Object.assign(s.userData,{d,zi,mode})}
+function build(s,zi,tunnel,sig,v){
+ const snow=zi==1||zi==4;
+ for(const x of LX)for(const d of[-.6,.6])M('box',0xb8c0c8,.1,.14,20,x+d,.02,0,s);
  M('box',0x77706a,8.2,.6,20,0,-.45,0,s);
  for(let i=0;i<10;i++)M('box',0x5a3d28,7.4,.12,.7,0,-.1,i*2-9,s);
  for(const d of[-1,1]){
@@ -69,16 +83,17 @@ function build(s,zi){
    else if(zi==4)M('cone',0x9fe0f5,1+R()*2,2+R()*6,1+R()*2,x,1,z,s);
    else if(i<2){M('box',pick([0xf2e3c6,0xc96f4a,0xe8e8e0]),3,2.4,3,x,.8,z,s);M('cone',0x8e2f28,4.8,1.8,4.8,x,2.9,z,s);M('box',0x4a2e1c,.1,1.3,.8,x-d*1.5,.3,z,s)}
    else{M('box',0x8a6a45,2,1,2,d*6,0,z,s);M('cone',pick([0xd9362f,0x2b6fd6]),3,1,3,d*6,2,z,s)}}
-  if((zi==0||zi==1)&&R()<.12){M('box',0,.5,12,5,d*22,5,0,s).material=water;M('rock',Z[zi].g,8,14,7,d*25,4,0,s)}
+  if((zi==0||zi==1)&&v==2&&d>0){M('box',0,.5,12,5,d*22,5,0,s).material=water;M('rock',Z[zi].g,8,14,7,d*25,4,0,s)}
  }
- if(zi==3){for(let i=0;i<13;i++)M('box',[0x2b6fd6,0xffffff,0xd9362f,0x2f9e55,0xffc83d][i%5],.6,.5,.05,i-6,5.6-(36-(i-6)**2)/50,0,s);for(const d of[-6.2,6.2])M('cyl',0x6b4a2b,.2,7,.2,d,2.5,0,s);if(R()<.2)M('box',0x9a8f85,2.5,.5,18,5.8,0,0,s)}
+ if(zi==3){for(let i=0;i<13;i++)M('box',[0x2b6fd6,0xffffff,0xd9362f,0x2f9e55,0xffc83d][i%5],.6,.5,.05,i-6,5.6-(36-(i-6)**2)/50,0,s);for(const d of[-6.2,6.2])M('cyl',0x6b4a2b,.2,7,.2,d,2.5,0,s);if(v==1)M('box',0x9a8f85,2.5,.5,18,5.8,0,0,s)}
  if(zi!=1&&zi!=2)for(const x of[-5.8,-4.6])M('box',0xb8c0c8,.1,.14,20,x,-.3,0,s);
- if(n%5==0){M('cyl',0x444444,.14,4,.14,4.6,1.8,0,s);M('box',0x111111,.45,1,.3,4.6,3.8,0,s);M('sph',0,.26,.26,.2,4.6,4,.2,s).material=lampR;M('sph',0,.26,.26,.2,4.6,3.6,.2,s).material=lampG}
+ if(sig){M('cyl',0x444444,.14,4,.14,4.6,1.8,0,s);M('box',0x111111,.45,1,.3,4.6,3.8,0,s);M('sph',0,.26,.26,.2,4.6,4,.2,s).material=lampR;M('sph',0,.26,.26,.2,4.6,3.6,.2,s).material=lampG}
  if(zi==2){for(let z=-10;z<10;z+=2.5)M('box',0x3a3a3a,.08,3+Math.abs(z)/3,.08,4.4,1.5,z,s);M('box',0x3a3a3a,.14,.14,20,4.4,4.6,0,s).rotation.x=0}
  if(zi==3)for(let i=0;i<3;i++){const h=human(pick([0xd9362f,0x2b6fd6,0xffc83d,0x2f9e55]),0x333344);h.g.position.set(5.6+R(),.25,R()*16-8);h.g.rotation.y=1.5;h.g.scale.setScalar(.85);s.add(h.g)}
  if(tunnel){const v=new THREE.Mesh(vault,vaultMat);v.rotation.x=Math.PI/2;s.add(v);for(const x of[-5.5,5.5])M('sph',0,.3,.3,.6,x,3.6,0,s).material=glow}
- else if(zi==4&&R()<.15){for(const d of[-5.2,5.2])M('box',0x5d5a60,2,7,12,d,3,0,s);M('box',0x5d5a60,12.4,1.6,12,0,7,0,s);M('box',snow?0xffffff:0x5d5a60,12.6,.4,12.2,0,8,0,s)}
+ else if(zi==4&&v==3){for(const d of[-5.2,5.2])M('box',0x5d5a60,2,7,12,d,3,0,s);M('box',0x5d5a60,12.4,1.6,12,0,7,0,s);M('box',snow?0xffffff:0x5d5a60,12.6,.4,12.2,0,8,0,s)}
 }
+MODES.rail.build=build;
 const segs=[];for(let i=0;i<12;i++){const s=new THREE.Group();s.position.z=20-i*20;scene.add(s);segs.push(s)}
 const peaks=[],rockMat=new THREE.MeshPhongMaterial({vertexColors:true,flatShading:true,shininess:0});
 for(let i=0;i<26;i++){const h=35+R()*45,g=new THREE.ConeGeometry(h*.65,h,18,10).toNonIndexed(),a=g.attributes.position,col=[],green=new THREE.Color(0x3f6b45),stone=new THREE.Color(0x6d7482),white=new THREE.Color(0xffffff);
@@ -186,10 +201,11 @@ function reset(){
  P={lane:1,y:0,vy:0,slide:0,t:0};run={d:0,coins:0,score:0,zi:0,next:30,magnet:0,boost:0,shield:0,safe:0,die:0,step:0,beat:0,note:0,banner:3,gap:4,shake:0,cause:'',tripped:'',side:null};stand();cop.position.set(0,0,5.1);cop.rotation.y=0;
  if(mixer){mixer.stopAllAction();clip=acts.Idle.reset().play();hiker.rotation.x=0;hiker.position.y=0;mixer.update(0)}
  bubble.visible=false;
- segs.forEach((s,i)=>{s.position.z=20-i*20;build(s,0)});hero.position.set(0,0,0);body.rotation.set(0,0,0);tint()
+ run.mode='rail';cop.visible=true;segs.forEach((s,i)=>{s.position.z=20-i*20;dress(s,-s.position.z)});hero.position.set(0,0,0);body.rotation.set(0,0,0);tint()
 }
 function act(a){
  if(state!='play')return;
+ if(MODES[run.mode].act)return MODES[run.mode].act(a);
  if(a=='l'&&P.lane>0){P.lane--;tone(300,.08,'sine',.05,420)}
  if(a=='r'&&P.lane<2){P.lane++;tone(300,.08,'sine',.05,420)}
  if(a=='u'&&P.y<=0){P.vy=11;P.slide=0;tone(260,.25,'square',.05,620)}
@@ -226,19 +242,22 @@ function update(dt){
  const boost=run.boost>0,v=Math.min(38,15+run.d/90)*(boost?1.6:1),dz=v*dt;
  run.d+=dz;run.score+=dz*(boost?2:1);
  const zi=(run.d/350|0)%5;if(zi!=run.zi){run.zi=zi;run.banner=3}
- for(const s of segs){s.position.z+=dz;if(s.position.z>30){s.position.z-=240;build(s,((run.d+200)/350|0)%5)}}
+ for(const s of segs){s.position.z+=dz;if(s.position.z>30){s.position.z-=240;dress(s,run.d-s.position.z)}}
  for(const p of peaks){p.position.z+=dz*.15;if(p.position.z>20)p.position.z-=200}
- run.next-=dz;if(run.next<=0){row(-140);run.next=v*.75+8}
+ run.next-=dz;if(run.next<=0){const at=run.d+140,m=MODES[modeAt(at)];if(!nearBoundary(at,25))(m.row||row)(-140);run.next=v*.75+8}
+ setMode(modeAt(run.d));
  hero.position.x+=(LX[P.lane]-hero.position.x)*Math.min(1,dt*14);body.rotation.z=(hero.position.x-LX[P.lane])*.12;
  P.vy-=30*dt;P.y=Math.max(0,P.y+P.vy*dt);if(!P.y&&P.vy<0)P.vy=0;P.slide-=dt;P.t+=dt*v*.6;
  const sl=P.slide>0;hero.position.y=P.y;body.rotation.x=sl?1.25:-.08;body.position.y=sl?.35:0;
  pose(runner,P.t,P.y>0,sl);
+ if(MODES[run.mode].police){if(!cop.visible){cop.visible=true;cop.position.set(hero.position.x,0,14)}
  run.gap=Math.min(4.2,run.gap+dt*.08);
  moveCop(LX[P.lane],dt);
  cop.position.z+=(5.15+(Math.min(run.gap,4.1)-4)*.35-cop.position.z)*Math.min(1,dt*4);
  const low=obs.find(o=>{const d=o.g.position.z-cop.position.z;return o.kind!='block'&&d>-4&&d<1.2&&Math.abs(o.g.position.x-cop.position.x)<1.5}),duck=!!low&&low.kind=='slide',hop=!!low&&!duck;
  cop.position.y+=((hop?1:0)-cop.position.y)*Math.min(1,dt*18);officer.body.rotation.x+=((duck?1.25:0)-officer.body.rotation.x)*Math.min(1,dt*18);pose(officer,P.t+1.3,false,duck);
  if(hop)officer.legs.forEach(l=>{l.a.rotation.x=1.2;l.b.rotation.x=-2});
+ }else{cop.position.z=Math.min(14,cop.position.z+dz);cop.visible=cop.position.z<14;stand()}
  for(const k of['magnet','boost','shield','safe','banner'])run[k]-=dt;
  bubble.visible=run.shield>0||boost;
  for(let i=obs.length-1;i>=0;i--){const o=obs[i],p=o.g.position;p.z+=dz*(o.type=='train'?1.3:1);
@@ -264,7 +283,7 @@ function update(dt){
  $('sc').textContent='Score '+(run.score|0);$('co').textContent='Coins '+run.coins;$('di').textContent=(run.d|0)+' m';
  $('pw').textContent=[run.banner>0?Z[zi].n:'',...['magnet','boost','shield'].filter(k=>run[k]>0).map(k=>k+' '+Math.ceil(run[k])+'s')].filter(Boolean).join(', ')
 }
-let last=0;
+let last=0;const sky=new THREE.Color();
 function loop(now){
  requestAnimationFrame(loop);const dt=Math.min(.033,(now-last)/1000);last=now;
  if(state=='play')update(dt);
@@ -277,7 +296,7 @@ function loop(now){
    if(!close)pose(officer,now/90);else{stand();officer.arms.forEach(a=>a.a.rotation.x=1.5);cop.rotation.y+=(side*Math.PI/2-cop.rotation.y)*Math.min(1,dt*9)}}
   else{moveCop(hero.position.x+side*1.7,dt);stand()}
   hero.position.y=Math.max(0,hero.position.y-dt*5);if(run.die<=0){tone(300,.9,'sawtooth',.1,60);over()}}
- animate(dt);const z=Z[run.zi],c=new THREE.Color(z.sky);scene.background.lerp(c,dt);scene.fog.color.copy(scene.background);scene.fog.far+=(z.far-scene.fog.far)*dt;
+ animate(dt);const z=Z[run.zi],c=sky.set(z.sky);scene.background.lerp(c,dt);scene.fog.color.copy(scene.background);scene.fog.far+=(z.far-scene.fog.far)*dt;
  const moving=state=='play',t=now/1000;
  river.material.map=sea;sea.offset.y=t*.05;flow.offset.y=t*.8;
  lampR.color.setHex(t%4<2?0xff3020:0x400808);lampG.color.setHex(t%4<2?0x083010:0x30ff60);
@@ -291,5 +310,7 @@ function loop(now){
  const q=Math.max(0,run.shake)*.5;cam.position.set(hero.position.x*.6+(R()-.5)*q,5.4+P.y*.35+(R()-.5)*q,10.5);cam.lookAt(hero.position.x*.5,1.6,-7);
  ren.render(scene,cam)
 }
+// build every scenery variant before play, so no first-time merge stutters a run
+const warm=performance.now(),spare=new THREE.Group();for(let z=0;z<5;z++)for(let i=0;i<60;i++)dress(spare,z*350);segN=0;window.warmMs=performance.now()-warm;
 reset();quality();show('menu');requestAnimationFrame(loop);
 </script></body></html>
