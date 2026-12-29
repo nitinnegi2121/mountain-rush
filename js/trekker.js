@@ -5,6 +5,8 @@ const baseWear=wear,baseArms=ropeArms;
 wear=function(){if(!save.v2){save.runner=TREKKER;save.v2=1;store()}baseWear()}; // selected once for existing players
 ropeArms=on=>baseArms(on&&save.runner!=TREKKER); // the Trekker raises its own arms
 let trek;
+const TREK_JACKETS=[['Original',0x3f5232],['Forest Green',0x1f8a4c],['Mountain Orange',0xd9661a],['Himalayan Blue',0x2f6fbf]];
+const trekJacket=new THREE.MeshLambertMaterial({color:TREK_JACKETS[0][1]});
 function makeTrekker(){
  const root=new THREE.Group(),g=(p,x,y,z)=>{const o=new THREE.Group();o.position.set(x,y,z);p.add(o);return o};
  const skin=0xf0a868,hair=0x3d241a,green=0x3f5232,red=0xe0462a,orange=0xf0861f,teal=0x2a8a96,pants=0x4a3f3a,dark=0x262224,white=0xfff6e8;
@@ -40,11 +42,12 @@ function makeTrekker(){
  // arms: rolled sleeves and fingerless gloves
  const arms=[-.39,.39].map(x=>{const a=g(root,x,1.72,0),b=g(a,0,-.39,0);M('sph',green,.25,.25,.25,0,0,0,a);M('limb',green,.23,.4,.23,0,-.19,0,a);logo(x>0?.11:-.11,-.14,-.07,.9,a);
   M('cyl',red,.22,.13,.22,0,-.02,0,b);M('limb',skin,.15,.3,.15,0,-.21,0,b);M('sph',dark,.19,.22,.19,0,-.4,0,b);return{a,b}});
+ root.traverse(o=>{if(o.material===mat(green))o.material=trekJacket});
  hero.add(root);return{root,legs,arms}}
 function trekFrame(){
  const on=save.runner==TREKKER;if(!on&&!trek)return;
  if(!trek)trek=makeTrekker();
- trek.root.visible=on;if(hiker)hiker.visible=!on;body.visible=!on&&!hiker;
+ trek.root.visible=on;trekJacket.color.setHex((TREK_JACKETS[save.trek]||TREK_JACKETS[0])[1]);if(hiker)hiker.visible=!on;body.visible=!on&&!hiker;
  if(!on||state=='pause')return;
  const hang=run.swing||run.cause=='gorge',air=P.y>(run.floor||0)+.05,still=state=='menu'||state=='set';
  trek.root.rotation.x=hang||still?0:body.rotation.x;trek.root.position.y=hang||still?0:body.position.y;

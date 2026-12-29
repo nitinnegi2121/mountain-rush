@@ -33,7 +33,11 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .card select{display:none}
 .dd{position:relative;transform-style:preserve-3d}
 .dd>button{background:linear-gradient(#2b5276,#17324a)}
-.dd-list{display:none;position:absolute;left:0;right:0;top:calc(100% + 10px);z-index:9;padding:6px;border-radius:14px;background:var(--card);border:2px solid #ffc83d;box-shadow:0 16px 30px #0008;translate:0 0 60px}
+.dd-list{display:none;margin-top:12px;padding:6px;border-radius:14px;background:var(--card);border:2px solid #ffc83d;box-shadow:0 16px 30px #0008}
+select[hidden]+.dd{display:none}
+.card{max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overscroll-behavior:contain;touch-action:pan-y}
+.card:has(.dd.open){overflow-y:auto}
+.card button{min-height:44px}
 .dd.open .dd-list{display:block;animation:rise .2s ease-out}
 .card .dd-list button{margin:2px 0;translate:none;box-shadow:none;background:transparent;color:var(--ink);text-align:center}
 .card .dd-list button:hover{background:#7fb2d955}
@@ -46,6 +50,6 @@ function dress3d(){
   const label=()=>top.textContent=sel.options[sel.selectedIndex].text+'  ▾';
   [...sel.options].forEach(o=>{const b=document.createElement('button');b.textContent=o.text.split(': ').pop();b.setAttribute('aria-selected',o.selected);
    b.onclick=()=>{sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}));for(const x of list.children)x.setAttribute('aria-selected',x==b);label();box.classList.remove('open')};list.append(b)});
-  top.onclick=()=>{const open=!box.classList.contains('open');document.querySelectorAll('.dd.open').forEach(d=>d.classList.remove('open'));box.classList.toggle('open',open)};
+  top.onclick=()=>{const open=!box.classList.contains('open');document.querySelectorAll('.dd.open').forEach(d=>d.classList.remove('open'));box.classList.toggle('open',open);if(open)list.scrollIntoView({block:'nearest'})};
   label();box.append(top,list);sel.after(box)}}
 new MutationObserver(dress3d).observe(document.getElementById('ui'),{childList:true,subtree:true});
