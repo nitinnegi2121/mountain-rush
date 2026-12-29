@@ -30,6 +30,7 @@ label{display:block;margin-top:8px;text-align:left}
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="js/modes.js"></script>
 <script src="js/scenery.js"></script>
+<script src="js/rope.js"></script>
 <script>
 const $=id=>document.getElementById(id),R=Math.random,pick=a=>a[R()*a.length|0],LX=[-2.4,0,2.4];
 let save={best:0,wallet:0,outfit:0,sound:true,music:true,hq:true};
@@ -134,7 +135,7 @@ if(THREE.GLTFLoader)new THREE.GLTFLoader().load('assets/runner.glb',gl=>{
  console.warn('Runner model failed, using fallback: assets/runner.glb',location.protocol=='file:'?'cannot load from file://, serve the folder over http':st?'returned HTTP '+st:'request failed or the file is invalid',e)});
 function animate(dt){if(!hiker||state=='pause')return;const dead=state=='dying'||state=='over',sl=!dead&&P.slide>0;
  anim(dead?'Death_A':P.y>0?'Jump_Idle':state=='play'?'Running_A':'Idle');
- hiker.rotation.x=sl?1.25:0;hiker.position.y=sl?.35:0;acts.Running_A.timeScale=1+Math.min(.6,run.d/4000);mixer.update(dt)}
+ hiker.rotation.x=sl?1.25:0;hiker.position.y=sl?.35:0;acts.Running_A.timeScale=1+Math.min(.6,run.d/4000);mixer.update(dt);if(run.swing&&!dead)ropeArms()}
 let state='menu' ,obs=[],items=[],P,run;
 function obstacle(type,lane,z){
  const g=new THREE.Group(),o={g,type,h:1,len:1,kind:'jump'};
@@ -162,7 +163,7 @@ function row(z){
  const free=R()*3|0,zi=run.zi;let train=false;
  for(let l=0;l<3;l++){if(l==free||R()>.68)continue;
   let t=pick(['wagon','train','rock','beam','log','barrier','gap',zi==1||zi==4?'snow':'log',zi==2?'fall':'barrier']);
-  if(t=='train'){if(train)t='wagon';train=true}
+  if(t=='train'){if(train||modeAt(run.d+190)=='rope')t='wagon';train=true}
   const sz=t=='train'?z*1.3:z;if(fits(t,l,sz))obstacle(t,l,sz)}
  for(let i=0;i<5;i++)item('coin',free,z+9-i*1.8);
  if(R()<.09)item(pick(['magnet','boost','shield']),free,z-3)
@@ -219,7 +220,7 @@ function update(dt){
  setMode(modeAt(run.d));
  hero.position.x+=(LX[P.lane]-hero.position.x)*Math.min(1,dt*14);body.rotation.z=(hero.position.x-LX[P.lane])*.12;
  P.vy-=30*dt;P.y=Math.max(0,P.y+P.vy*dt);if(!P.y&&P.vy<0)P.vy=0;P.slide-=dt;P.t+=dt*v*.6;
- const sl=P.slide>0;hero.position.y=P.y;body.rotation.x=sl?1.25:-.08;body.position.y=sl?.35:0;
+ ropeUpdate();const sl=P.slide>0;hero.position.y=P.y;body.rotation.x=sl?1.25:-.08;body.position.y=sl?.35:0;
  pose(runner,P.t,P.y>0,sl);
  if(MODES[run.mode].police){const chasing=run.chase>0||run.intro>0;if(!cop.visible&&chasing){cop.visible=true;cop.position.set(hero.position.x,0,12)}
  moveCop(LX[P.lane],dt);
@@ -227,7 +228,7 @@ function update(dt){
  const low=obs.find(o=>{const d=o.g.position.z-cop.position.z;return o.kind!='block'&&d>-4&&d<1.2&&Math.abs(o.g.position.x-cop.position.x)<1.5}),duck=!!low&&low.kind=='slide',hop=!!low&&!duck;
  cop.position.y+=((hop?1:0)-cop.position.y)*Math.min(1,dt*18);officer.body.rotation.x+=((duck?1.25:0)-officer.body.rotation.x)*Math.min(1,dt*18);pose(officer,P.t+1.3,false,duck);
  if(hop)officer.legs.forEach(l=>{l.a.rotation.x=1.2;l.b.rotation.x=-2});
- }else{cop.position.z=Math.min(14,cop.position.z+dz);cop.visible=cop.position.z<14;stand()}
+ }else{cop.position.z=Math.min(14,cop.position.z+dz);cop.visible=cop.visible&&cop.position.z<14;stand()}
  for(const k of['magnet','boost','shield','safe','banner','chase','intro'])run[k]-=dt;
  bubble.visible=run.shield>0||boost;
  for(let i=obs.length-1;i>=0;i--){const o=obs[i],p=o.g.position;p.z+=dz*(o.type=='train'?1.3:1);
@@ -251,7 +252,7 @@ function update(dt){
  if((run.step-=dt)<0&&!P.y&&!sl){run.step=4.5/v;tone(90,.06,'triangle',.12,50)}
  if((run.beat-=dt)<0&&save.music){run.beat=.24;const n=[0,2,4,7,4,2,9,7,0,4,7,12,9,7,4,2][run.note++%16];tone(294*2**(n/12),.22,'triangle',.04);if(run.note%4==1)tone(98,.4,'sine',.09)}
  $('sc').textContent='Score '+(run.score|0);$('co').textContent='Coins '+run.coins;$('di').textContent=(run.d|0)+' m';
- $('pw').textContent=[run.banner>0?Z[zi].n:'',...['magnet','boost','shield'].filter(k=>run[k]>0).map(k=>k+' '+Math.ceil(run[k])+'s')].filter(Boolean).join(', ')
+ $('pw').textContent=[run.hint,run.banner>0?Z[zi].n:'',...['magnet','boost','shield'].filter(k=>run[k]>0).map(k=>k+' '+Math.ceil(run[k])+'s')].filter(Boolean).join(', ')
 }
 let last=0;const sky=new THREE.Color();
 function loop(now){
@@ -277,7 +278,7 @@ function loop(now){
  run.shake-=dt;parts.visible=!!z.w;
  if(z.w&&moving){const rain=z.w=='rain';parts.material.size=rain?.07:.14;for(let i=0;i<N;i++){pa[i*3+1]-=(rain?18:3)*dt;pa[i*3+2]+=8*dt;if(pa[i*3+1]<0)pa[i*3+1]=16;if(pa[i*3+2]>9)pa[i*3+2]-=45}pg.attributes.position.needsUpdate=true}
  if(wg){wf.type=run.zi?'lowpass':'bandpass';wf.frequency.value=run.zi?(z.w?900:400)+Math.sin(now/900)*200:1400;wg.gain.value=moving&&save.sound?(z.w?.09:.035):0}
- const q=Math.max(0,run.shake)*.5;cam.position.set(hero.position.x*.6+(R()-.5)*q,5.4+P.y*.35+(R()-.5)*q,10.5);cam.lookAt(hero.position.x*.5,1.6,-7);
+ const q=Math.max(0,run.shake)*.5;cam.position.set(hero.position.x*.6+(R()-.5)*q,5.4+P.y*.35+(R()-.5)*q,10.5);cam.lookAt(hero.position.x*.5,1.6,-7);ropeFrame();
  ren.render(scene,cam)
 }
 // build every scenery variant before play, so no first-time merge stutters a run

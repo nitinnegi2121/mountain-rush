@@ -102,6 +102,13 @@ TESTS = {
         return{gone,came,left,caught,shaken}
     }""",
 
+    'rope swing': """()=>{
+        go();run.d=760;segs.forEach(s=>dress(s,run.d-s.position.z));
+        let top=0,police=false,modes=new Set(),ground=0;
+        for(let i=0;i<500&&run.d<900;i++){step(1);top=Math.max(top,P.y);modes.add(run.mode);if(run.d>850&&run.d<890){police=police||cop.visible;if(P.y<.5)ground++}}
+        return{top:+top.toFixed(1),coins:run.coins,landed:P.y==0,modes:[...modes],police,groundOverGap:ground}
+    }""",
+
     'collisions': """()=>['train','wagon','rock','fall','barrier','beam','log','snow','gap'].map(t=>{
         go();
         run.chase=5;
