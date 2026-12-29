@@ -93,9 +93,18 @@ TESTS = {
         return Math.abs(hero.position.x-LX[l])<.05&&Math.abs(cop.position.x-LX[l])<.05
     })""",
 
+    'police chase': """()=>{
+        go();step(300);const gone=!cop.visible;
+        obstacle('barrier',1,-8);step(90);const came=cop.visible&&run.chase>0&&state=='play';
+        step(700);const left=!cop.visible;
+        obstacle('barrier',1,-8);step(90);obstacle('barrier',1,-8);step(200);const caught=run.cause=='caught';
+        go();obstacle('barrier',1,-8);step(90);run.boost=0;item('boost',1,-4);step(150);const shaken=!cop.visible;
+        return{gone,came,left,caught,shaken}
+    }""",
+
     'collisions': """()=>['train','wagon','rock','fall','barrier','beam','log','snow','gap'].map(t=>{
         go();
-        run.gap=2;
+        run.chase=5;
         obstacle(t,1,t=='train'?-39:-20);
         step(300);
         return t+':'+run.cause
@@ -152,7 +161,7 @@ TESTS = {
         go();
         run.next=30;
         let early=0,hidden=false,jump=0,near=0,x=cop.position.z;
-        for(let i=0;i<1900;i++){
+        for(let i=0;i<1900;i++){run.chase=9;
             run.safe=99;
             step(1);
             if(run.mode=='swim'&&cop.position.z>=14)hidden=true;
@@ -170,7 +179,7 @@ TESTS = {
             log,
             mode:run.mode,
             hidden,
-            back:cop.visible&&Math.abs(cop.position.z-5.15)<.3,
+            back:cop.visible&&Math.abs(cop.position.z-4.5)<.3,
             maxCopStep:+jump.toFixed(2),
             obstaclesInBufferOrDummy:near
         };

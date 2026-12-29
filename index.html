@@ -169,7 +169,7 @@ function row(z){
 }
 function reset(){
  obs.forEach(o=>scene.remove(o.g));items.forEach(i=>scene.remove(i.m));obs=[];items=[];
- P={lane:1,y:0,vy:0,slide:0,t:0};run={d:0,coins:0,score:0,zi:0,next:30,magnet:0,boost:0,shield:0,safe:0,die:0,step:0,beat:0,note:0,banner:3,gap:4,shake:0,cause:'',tripped:'',side:null};stand();cop.position.set(0,0,5.1);cop.rotation.y=0;
+ P={lane:1,y:0,vy:0,slide:0,t:0};run={d:0,coins:0,score:0,zi:0,next:30,magnet:0,boost:0,shield:0,safe:0,die:0,step:0,beat:0,note:0,banner:3,chase:0,intro:3,shake:0,cause:'',tripped:'',side:null};stand();cop.position.set(0,0,5.1);cop.rotation.y=0;
  if(mixer){mixer.stopAllAction();clip=acts.Idle.reset().play();hiker.rotation.x=0;hiker.position.y=0;mixer.update(0)}
  bubble.visible=false;
  run.mode='rail';cop.visible=true;segs.forEach((s,i)=>{s.position.z=20-i*20;dress(s,-s.position.z)});hero.position.set(0,0,0);body.rotation.set(0,0,0);tint()
@@ -221,15 +221,14 @@ function update(dt){
  P.vy-=30*dt;P.y=Math.max(0,P.y+P.vy*dt);if(!P.y&&P.vy<0)P.vy=0;P.slide-=dt;P.t+=dt*v*.6;
  const sl=P.slide>0;hero.position.y=P.y;body.rotation.x=sl?1.25:-.08;body.position.y=sl?.35:0;
  pose(runner,P.t,P.y>0,sl);
- if(MODES[run.mode].police){if(!cop.visible){cop.visible=true;cop.position.set(hero.position.x,0,14)}
- run.gap=Math.min(4.2,run.gap+dt*.08);
+ if(MODES[run.mode].police){const chasing=run.chase>0||run.intro>0;if(!cop.visible&&chasing){cop.visible=true;cop.position.set(hero.position.x,0,12)}
  moveCop(LX[P.lane],dt);
- cop.position.z+=(5.15+(Math.min(run.gap,4.1)-4)*.35-cop.position.z)*Math.min(1,dt*4);
+ cop.position.z+=((run.chase>0?4.5:chasing?5.15:14)-cop.position.z)*Math.min(1,dt*(chasing?4:1.5));if(!chasing&&cop.position.z>12)cop.visible=false;
  const low=obs.find(o=>{const d=o.g.position.z-cop.position.z;return o.kind!='block'&&d>-4&&d<1.2&&Math.abs(o.g.position.x-cop.position.x)<1.5}),duck=!!low&&low.kind=='slide',hop=!!low&&!duck;
  cop.position.y+=((hop?1:0)-cop.position.y)*Math.min(1,dt*18);officer.body.rotation.x+=((duck?1.25:0)-officer.body.rotation.x)*Math.min(1,dt*18);pose(officer,P.t+1.3,false,duck);
  if(hop)officer.legs.forEach(l=>{l.a.rotation.x=1.2;l.b.rotation.x=-2});
  }else{cop.position.z=Math.min(14,cop.position.z+dz);cop.visible=cop.position.z<14;stand()}
- for(const k of['magnet','boost','shield','safe','banner'])run[k]-=dt;
+ for(const k of['magnet','boost','shield','safe','banner','chase','intro'])run[k]-=dt;
  bubble.visible=run.shield>0||boost;
  for(let i=obs.length-1;i>=0;i--){const o=obs[i],p=o.g.position;p.z+=dz*(o.type=='train'?1.3:1);
   if(o.type=='fall')p.y=Math.max(0,(-p.z-18)*.35);
@@ -238,16 +237,16 @@ function update(dt){
   if(hit&&run.safe<=0){tone(160,.4,'sawtooth',.15,40);
    if(boost||run.shield>0){if(!boost){run.shield=0;run.safe=1}scene.remove(o.g);obs.splice(i,1);continue}
    o.hit=true;run.shake=.4;
-   if(o.kind!='block'){run.gap-=1.8;run.safe=1;if(run.gap>1.2){tone(700,.5,'square',.06,500);continue}run.cause='caught';run.tripped=o.type}
+   if(o.kind!='block'){run.safe=1;if(run.chase<=0){run.chase=10;run.intro=0;tone(700,.5,'square',.06,500);continue}run.cause='caught';run.tripped=o.type}
    else{run.cause=o.type=='rock'||o.type=='fall'?o.type:'train';
     const front=p.z+Math.max(...o.boxes.map(q=>q[1]));
     if(front<2.5)p.z-=front+.45;else{let off=hero.position.x<p.x?-1.5:1.5;if(Math.abs(p.x+off)>LX[2])off=-off;run.side=p.x+off}}
    state='dying';run.die=1.4;return}
-  if(p.z+Math.min(...o.boxes.map(q=>q[0]))>14){if(!o.hit)run.gap=Math.min(4.2,run.gap+.15);scene.remove(o.g);obs.splice(i,1)}}
+  if(p.z+Math.min(...o.boxes.map(q=>q[0]))>14){scene.remove(o.g);obs.splice(i,1)}}
  for(let i=items.length-1;i>=0;i--){const{m,t}=items[i],p=m.position;p.z+=dz;m.rotation.z+=dt*4;
   if(t=='coin'&&run.magnet>0&&p.z>-18&&p.z<3){const k=Math.min(1,dt*12);p.x+=(hero.position.x-p.x)*k;p.y+=(P.y+1-p.y)*k;p.z+=-p.z*k}
   const got=Math.abs(p.x-hero.position.x)<1&&Math.abs(p.z)<1&&p.y>P.y-.4&&p.y<P.y+(sl?1.5:2.6);
-  if(got){if(t=='coin'){run.coins++;run.score+=10;tone(988,.1,'square',.05,1568)}else{run[t]=t=='boost'?5:10;if(t=='boost')run.safe=6;tone(440,.4,'triangle',.15,1320)}}
+  if(got){if(t=='coin'){run.coins++;run.score+=10;tone(988,.1,'square',.05,1568)}else{run[t]=t=='boost'?5:10;if(t=='boost'){run.safe=6;run.chase=run.intro=0}tone(440,.4,'triangle',.15,1320)}}
   if(got||p.z>12){scene.remove(m);items.splice(i,1)}}
  if((run.step-=dt)<0&&!P.y&&!sl){run.step=4.5/v;tone(90,.06,'triangle',.12,50)}
  if((run.beat-=dt)<0&&save.music){run.beat=.24;const n=[0,2,4,7,4,2,9,7,0,4,7,12,9,7,4,2][run.note++%16];tone(294*2**(n/12),.22,'triangle',.04);if(run.note%4==1)tone(98,.4,'sine',.09)}
