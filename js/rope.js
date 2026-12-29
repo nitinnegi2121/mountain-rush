@@ -39,9 +39,8 @@ function ropeFrame(){
  gorge.visible=rope.visible=show;bar.visible=false;if(!show)return;
  if(run.cause=='gorge')ropeCamera();
  gorge.position.z=rel;ropeA.set(0,12.2,rel);
- if(run.swing){ // handlebar through both hands
-  ropeB.set(hero.position.x,hero.position.y+2.1,0);const l=hiker&&hiker.getObjectByName('handl'),r=hiker&&hiker.getObjectByName('handr');
-  if(l&&r){hero.updateMatrixWorld(true);l.getWorldPosition(armNow);r.getWorldPosition(armDir);ropeB.addVectors(armNow,armDir).multiplyScalar(.5);bar.scale.x=Math.abs(armNow.x-armDir.x)+.4}else bar.scale.x=1.6;
+ if(run.swing){ // short handle held in both fists
+  ropeB.set(hero.position.x,hero.position.y+GRIP,0);bar.scale.x=.6;
   bar.visible=true;bar.position.copy(ropeB)}else if(rel<0)ropeB.set(0,3.2,rel-GRAB);else ropeB.set(0,3,rel);
  ropeB.sub(ropeA);const len=ropeB.length();
  rope.scale.y=len;rope.position.copy(ropeA).addScaledVector(ropeB,.5);rope.quaternion.setFromUnitVectors(ropeUp,ropeB.divideScalar(len))}
@@ -61,12 +60,18 @@ function ropeUpdate(){
  P.lane=1;if(rel<0)run.hint='Great grab! +100';
  const p=Math.max(0,(rel-GRAB)/44),arc=6*Math.sin(Math.PI*p);
  run.swing=true;P.y=p<.25?Math.max(arc,P.y):arc;P.vy=0;P.slide=0}
-// both arms reach up while hanging; applied after the animation each frame
-let armBones;const armDir=new THREE.Vector3(),armNow=new THREE.Vector3(),armQ=new THREE.Quaternion(),armW=new THREE.Quaternion(),armP=new THREE.Quaternion();
-function ropeArms(){
- if(!armBones){armBones=[];for(const s of['l','r'])for(const[a,b]of[['upperarm','lowerarm'],['lowerarm','hand']]){const from=hiker.getObjectByName(a+s),to=hiker.getObjectByName(b+s);if(from&&to)armBones.push([from,to,s])}}
- for(const[from,to,s]of armBones){hero.updateMatrixWorld(true);
-  from.getWorldPosition(armNow);to.getWorldPosition(armDir).sub(armNow).normalize();
-  armNow.set(Math.sign(armNow.x-hero.position.x)*.9,.8,0).normalize();
-  armQ.setFromUnitVectors(armDir,armNow);from.getWorldQuaternion(armW);from.parent.getWorldQuaternion(armP);
-  from.quaternion.copy(armP.invert().multiply(armQ.multiply(armW)))}}
+// The model's arms are too short to meet above its large head, so while hanging they are swapped for drawn arms
+// that bend round the head and join on the handle.
+const GRIP=2.85;
+let arms;
+const armDir=new THREE.Vector3();
+function bone(m,a,b){armDir.subVectors(b,a);const len=armDir.length();m.scale.y=len;m.position.copy(a).addScaledVector(armDir,.5);m.quaternion.setFromUnitVectors(ropeUp,armDir.divideScalar(len))}
+function ropeArms(on){
+ if(!arms){if(!on)return;arms=[-1,1].map(s=>{const p=(x,y)=>new THREE.Vector3(s*x,y,0),
+   a={s,up:M('cyl',0,.24,1,.24,0,0,0),low:M('cyl',0xb97a55,.2,1,.2,0,0,0),elbow:M('sph',0xb97a55,.24,.24,.24,0,0,0),fist:M('sph',0x5a3d28,.26,.26,.26,0,0,0),at:[p(.27,1.25),p(.85,2.1),p(.11,GRIP)]};
+  a.up.material=jacket;return a})}
+ for(const o of hiker.children.length?['Rogue_ArmLeft','Rogue_ArmRight']:[]){const x=hiker.getObjectByName(o);if(x)x.visible=!on}
+ for(const a of arms){
+  const[s,e,h]=a.at.map(v=>v.clone().add(hero.position));
+  bone(a.up,s,e);bone(a.low,e,h);a.elbow.position.copy(e);a.fist.position.copy(h);
+  for(const m of[a.up,a.low,a.elbow,a.fist])m.visible=on}}

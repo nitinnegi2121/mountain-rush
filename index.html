@@ -17,6 +17,8 @@ canvas{position:fixed;inset:0;touch-action:none}
 #hud button{margin-left:auto;pointer-events:auto;width:auto}
 #pw{position:fixed;left:12px;top:calc(env(safe-area-inset-top,0px) + 56px);color:var(--gold);font-weight:800;text-shadow:0 2px 3px #000}
 #ui{position:fixed;inset:0;display:grid;place-items:center;padding:16px;pointer-events:none}
+.home #ui{justify-items:start;padding-left:6vw}
+@media(max-aspect-ratio:4/5){.home #ui{justify-items:center;align-items:end;padding-left:16px}}
 .card{pointer-events:auto;background:var(--card);color:var(--ink);border-top:10px solid var(--hot);border-radius:6px 6px 22px 22px;padding:18px 22px;width:min(340px,100%);max-height:100%;overflow:auto;text-align:center}
 h1{font-size:2.4rem;line-height:1;margin-bottom:8px}
 button,select{font:800 1rem 'Baloo 2',system-ui;width:100%;padding:8px 14px;margin-top:8px;border:0;border-radius:10px;background:var(--ink);color:var(--card);cursor:pointer}
@@ -31,6 +33,10 @@ label{display:block;margin-top:8px;text-align:left}
 <script src="js/modes.js"></script>
 <script src="js/scenery.js"></script>
 <script src="js/rope.js"></script>
+<script src="js/characters.js"></script>
+<script src="js/climb.js"></script>
+<script src="js/trekker.js"></script>
+<script src="js/menu.js"></script>
 <script>
 const $=id=>document.getElementById(id),R=Math.random,pick=a=>a[R()*a.length|0],LX=[-2.4,0,2.4];
 let save={best:0,wallet:0,outfit:0,sound:true,music:true,hq:true};
@@ -124,18 +130,18 @@ const puffs=[...Array(8)].map(()=>{const p=new THREE.Mesh(G.sph,new THREE.MeshLa
 const clouds=[...Array(9)].map(()=>{const c=new THREE.Group();for(let i=0;i<4;i++){const m=M('sph',0xffffff,9+R()*7,3+R()*3,6,i*4.5,R()*2,0,c);m.castShadow=m.receiveShadow=false}c.position.set(R()*160-80,25+R()*15,-60-R()*120);scene.add(c);return c});
 const birds=[...Array(7)].map((_,i)=>{const b=new THREE.Group();for(const d of[-1,1])M('box',0x222222,.7,.05,.22,d*.33,0,0,b);b.position.set(i*2-6,10+R()*4,-45-R()*20);scene.add(b);return b});
 let hiker,mixer,clip,tints=[];const acts={};
-function tint(){jacket.color.setHex(COL[save.outfit]);tints.forEach(m=>m.color.setHex(COL[save.outfit]))}
+function tint(){jacket.color.setHex(COL[save.outfit]);tints.forEach(m=>m.color.setHex(COL[save.outfit]));wear()}
 function anim(n){const a=acts[n];if(!a||clip===a)return;if(clip)clip.fadeOut(.12);clip=a.reset().fadeIn(.12).play()}
 if(THREE.GLTFLoader)new THREE.GLTFLoader().load('assets/runner.glb',gl=>{
- const m=gl.scene,drop=[];m.traverse(o=>{if(/Knife|Crossbow|Throwable|Cape/.test(o.name))drop.push(o);else if(o.isMesh){o.castShadow=true;o.frustumCulled=false;if(/Body|Arm/.test(o.name)){o.material=o.material.clone();tints.push(o.material)}}});
+ const m=gl.scene,drop=[];m.traverse(o=>{if(/Knife|Crossbow|Throwable/.test(o.name))drop.push(o);else if(o.isMesh){o.castShadow=true;o.frustumCulled=false;if(/Body|Arm/.test(o.name)){o.material=o.material.clone();tints.push(o.material)}}});
  drop.forEach(o=>o.parent.remove(o));const b=new THREE.Box3().setFromObject(m);m.scale.setScalar(2.4/(b.max.y-b.min.y));m.rotation.y=Math.PI;
  mixer=new THREE.AnimationMixer(m);for(const c of gl.animations)acts[c.name]=mixer.clipAction(c);
  acts.Death_A.setLoop(THREE.LoopOnce);acts.Death_A.clampWhenFinished=true;
  hiker=m;hero.add(m);body.visible=false;tint()},undefined,e=>{const st=e&&e.target&&e.target.status;
  console.warn('Runner model failed, using fallback: assets/runner.glb',location.protocol=='file:'?'cannot load from file://, serve the folder over http':st?'returned HTTP '+st:'request failed or the file is invalid',e)});
 function animate(dt){if(!hiker||state=='pause')return;const dead=state=='dying'||state=='over',sl=!dead&&P.slide>0;
- anim(run.cause=='gorge'?'Jump_Idle':dead?'Death_A':P.y>0?'Jump_Idle':state=='play'?'Running_A':'Idle');
- hiker.rotation.x=sl?1.25:0;hiker.position.y=sl?.35:0;acts.Running_A.timeScale=1+Math.min(.6,run.d/4000);mixer.update(dt);if(run.swing&&!dead||run.cause=='gorge')ropeArms()}
+ anim(run.cause=='gorge'?'Jump_Idle':dead?'Death_A':P.y>(run.floor||0)+.05?'Jump_Idle':state=='play'?'Running_A':'Idle');
+ hiker.rotation.x=sl?1.25:0;hiker.position.y=sl?.35:0;acts.Running_A.timeScale=1+Math.min(.6,run.d/4000);mixer.update(dt);ropeArms(run.swing&&!dead||run.cause=='gorge')}
 let state='menu' ,obs=[],items=[],P,run;
 function obstacle(type,lane,z){
  const g=new THREE.Group(),o={g,type,h:1,len:1,kind:'jump'};
@@ -164,7 +170,7 @@ function row(z){
  for(let l=0;l<3;l++){if(l==free||R()>.68)continue;
   let t=pick(['wagon','train','rock','beam','log','barrier','gap',zi==1||zi==4?'snow':'log',zi==2?'fall':'barrier']);
   if(t=='train'){if(train||modeAt(run.d+190)=='rope')t='wagon';train=true}
-  const sz=t=='train'?z*1.3:z;if(fits(t,l,sz))obstacle(t,l,sz)}
+  const sz=t=='train'?z*1.3:z;if(fits(t,l,sz)){obstacle(t,l,sz);if(t=='wagon')for(const k of[-2,0,2]){item('coin',l,sz+k);items[items.length-1].m.position.y=4.2}}}
  for(let i=0;i<5;i++)item('coin',free,z+9-i*1.8);
  if(R()<.09)item(pick(['magnet','boost','shield']),free,z-3)
 }
@@ -180,7 +186,7 @@ function act(a){
  if(MODES[run.mode].act)return MODES[run.mode].act(a);
  if(a=='l'&&P.lane>0){P.lane--;tone(300,.08,'sine',.05,420)}
  if(a=='r'&&P.lane<2){P.lane++;tone(300,.08,'sine',.05,420)}
- if(a=='u'&&P.y<=0){P.vy=11;P.slide=0;tone(260,.25,'square',.05,620)}
+ if(a=='u'&&P.y<=(run.floor||0)){if(climbTry())return;P.vy=11;P.slide=0;tone(260,.25,'square',.05,620)}
  if(a=='d'){P.slide=.7;if(P.y>0)P.vy=-18;tone(400,.3,'sawtooth',.04,90)}
 }
 const KEYS={ArrowLeft:'l',a:'l',ArrowRight:'r',d:'r',ArrowUp:'u',' ':'u',ArrowDown:'d',s:'d'};
@@ -195,19 +201,19 @@ function overText(){const hit={barrier:'barrier',beam:'low beam',log:'fallen tre
  return{gorge:['Into the gorge','You missed the rope.'],train:['Train crash','You ran into a train.'],rock:['Rock crash','You ran into a large rock.'],fall:['Falling rock','A falling rock hit you.'],
   caught:['Caught!',hit?'You hit a '+hit+' and the officer caught you.':'The officer caught you.']}[run.cause]||['Run over','Your run has ended.']}
 function show(s){
- state=s;$('hud').hidden=s!='play';if(s!='play')$('pw').textContent='';
+ state=s;document.body.classList.toggle('home',s=='menu'||s=='set');$('hud').hidden=s!='play';if(s!='play')$('pw').textContent='';
  const b=(a,t,c='')=>`<button class="${c}" data-a="${a}">${t}</button>`;
  const check=(k,t)=>`<label><input type="checkbox" data-k="${k}" ${save[k]?'checked':''}> ${t}</label>`;
  const sound=check('sound','Sound effects')+check('music','Music');
  let h='';
- if(s=='menu')h=`<h1>Mountain Rush</h1><p>Himalayan run</p><p>Best ${save.best} and ${save.wallet} coins banked</p>${b('go','Play','go')}<select id="of" aria-label="Character">${['Summit orange','Glacier teal','Twilight violet'].map((n,i)=>`<option value="${i}" ${i==save.outfit?'selected':''}>Runner: ${n}</option>`).join('')}</select>${b('set','Settings and sound')}<p>Arrows or WASD, or swipe</p>`;
+ if(s=='menu')h=`<h1>🏃 Mountain Rush</h1><p>Himalayan run</p><p>Best ${save.best} and ${save.wallet} coins banked</p>${b('go','Play','go')}<select id="ch" aria-label="Character">${RUNNERS.map((n,i)=>`<option value="${i}" ${i==(save.runner||0)?'selected':''}>Runner: ${n}</option>`).join('')}</select><select id="of" aria-label="Jacket colour">${['Summit orange','Glacier teal','Twilight violet'].map((n,i)=>`<option value="${i}" ${i==save.outfit?'selected':''}>Jacket: ${n}</option>`).join('')}</select>${b('set','Settings and sound')}<p>Arrows or WASD, or swipe</p>`;
  if(s=='set')h=`<h1>Settings</h1>${sound}${check('hq','High quality and shadows')}${b('menu','Back')}`;
  if(s=='pause')h=`<h1>Paused</h1>${b('resume','Resume','go')}${sound}${b('menu','Main menu')}`;
  if(s=='over')h=`<h1>${overText()[0]}</h1><p>${overText()[1]}</p><p>Score ${run.score|0}</p><p>Coins ${run.coins}</p><p>Distance ${run.d|0} m</p><p>Best ${save.best}</p>${b('go','Restart','go')}${b('menu','Main menu')}`;
  $('ui').innerHTML=h?`<div class="card"><div class="flags"></div>${h}</div>`:'';
 }
 $('ui').onclick=e=>{const a=e.target.dataset.a;if(!a)return;audio();tone(600,.08);if(a=='go'){reset();show('play')}else if(a=='resume')show('play');else{if(a=='menu')reset();show(a)}};
-$('ui').onchange=e=>{const k=e.target.dataset.k;if(k){save[k]=e.target.checked;if(k=='hq')quality()}if(e.target.id=='of'){save.outfit=+e.target.value;tint()}store()};
+$('ui').onchange=e=>{const k=e.target.dataset.k;if(k){save[k]=e.target.checked;if(k=='hq')quality()}if(e.target.id=='ch'){save.runner=+e.target.value;tint()}if(e.target.id=='of'){save.outfit=+e.target.value;tint()}store()};
 
 function over(){save.best=Math.max(save.best,run.score|0);save.wallet+=run.coins;store();show('over')}
 function update(dt){
@@ -220,7 +226,7 @@ function update(dt){
  setMode(modeAt(run.d));
  hero.position.x+=(LX[P.lane]-hero.position.x)*Math.min(1,dt*14);body.rotation.z=(hero.position.x-LX[P.lane])*.12;
  P.vy-=30*dt;P.y=Math.max(0,P.y+P.vy*dt);if(!P.y&&P.vy<0)P.vy=0;P.slide-=dt;P.t+=dt*v*.6;
- if(ropeUpdate())return;const sl=P.slide>0;hero.position.y=P.y;body.rotation.x=sl?1.25:-.08;body.position.y=sl?.35:0;
+ if(ropeUpdate())return;climbStep(dt);const sl=P.slide>0;hero.position.y=P.y;body.rotation.x=sl?1.25:-.08;body.position.y=sl?.35:0;
  pose(runner,P.t,P.y>0,sl);
  if(MODES[run.mode].police){const chasing=run.chase>0||run.intro>0;if(!cop.visible&&chasing){cop.visible=true;cop.position.set(hero.position.x,0,12)}
  moveCop(LX[P.lane],dt);
@@ -250,11 +256,16 @@ function update(dt){
   if(got){if(t=='coin'){run.coins++;run.score+=10;tone(988,.1,'square',.05,1568)}else{run[t]=t=='boost'?5:10;if(t=='boost'){run.safe=6;run.chase=run.intro=0}tone(440,.4,'triangle',.15,1320)}}
   if(got||p.z>12){scene.remove(m);items.splice(i,1)}}
  if((run.step-=dt)<0&&!P.y&&!sl){run.step=4.5/v;tone(90,.06,'triangle',.12,50)}
- if((run.beat-=dt)<0&&save.music){run.beat=.24;const n=[0,2,4,7,4,2,9,7,0,4,7,12,9,7,4,2][run.note++%16];tone(294*2**(n/12),.22,'triangle',.04);if(run.note%4==1)tone(98,.4,'sine',.09)}
+ // original pentatonic flute line over a low drone and drum
+ if((run.beat-=dt)<0&&save.music){run.beat=.21;const i=run.note++%32,n=[0,,4,7,9,,7,4,2,,4,,0,,,,7,,9,12,14,,12,9,7,,4,2,0,,,,][i];
+  if(n!=null)tone(392*2**(n/12),.34,'sine',.07);if(i%8==0)tone(131,.8,'triangle',.06);if(i%4==2)tone(120,.12,'sine',.12,55)}
  $('sc').textContent='Score '+(run.score|0);$('co').textContent='Coins '+run.coins;$('di').textContent=(run.d|0)+' m';
  $('pw').textContent=[run.hint,run.banner>0?Z[zi].n:'',...['magnet','boost','shield'].filter(k=>run[k]>0).map(k=>k+' '+Math.ceil(run[k])+'s')].filter(Boolean).join(', ')
 }
 let last=0;const sky=new THREE.Color();
+// menu: no officer, and the chosen runner faces a closer camera beside the card
+function homeView(){const home=state=='menu'||state=='set';hero.rotation.y=home?Math.PI:0;if(!home)return;
+ cop.visible=false;const tall=cam.aspect<.8,x=tall?0:-1.5;cam.position.set(x,2.6,5.6);cam.lookAt(x,tall?-.2:1.3,0)}
 function loop(now){
  requestAnimationFrame(loop);const dt=Math.min(.033,(now-last)/1000);last=now;
  if(state=='play')update(dt);
@@ -279,7 +290,7 @@ function loop(now){
  run.shake-=dt;parts.visible=!!z.w;
  if(z.w&&moving){const rain=z.w=='rain';parts.material.size=rain?.07:.14;for(let i=0;i<N;i++){pa[i*3+1]-=(rain?18:3)*dt;pa[i*3+2]+=8*dt;if(pa[i*3+1]<0)pa[i*3+1]=16;if(pa[i*3+2]>9)pa[i*3+2]-=45}pg.attributes.position.needsUpdate=true}
  if(wg){wf.type=run.zi?'lowpass':'bandpass';wf.frequency.value=run.zi?(z.w?900:400)+Math.sin(now/900)*200:1400;wg.gain.value=moving&&save.sound?(z.w?.09:.035):0}
- const q=Math.max(0,run.shake)*.5;cam.position.set(hero.position.x*.6+(R()-.5)*q,5.4+P.y*.35+(R()-.5)*q,10.5);cam.lookAt(hero.position.x*.5,1.6,-7);ropeFrame();
+ const q=Math.max(0,run.shake)*.5;cam.position.set(hero.position.x*.6+(R()-.5)*q,5.4+P.y*.35+(R()-.5)*q,10.5);cam.lookAt(hero.position.x*.5,1.6,-7);ropeFrame();homeView();menuFx(now);trekFrame();
  ren.render(scene,cam)
 }
 // build every scenery variant before play, so no first-time merge stutters a run
