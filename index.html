@@ -37,6 +37,7 @@ label{display:block;margin-top:8px;text-align:left}
 <script src="js/climb.js"></script>
 <script src="js/trekker.js"></script>
 <script src="js/menu.js"></script>
+<script src="js/valley.js"></script>
 <script>
 const $=id=>document.getElementById(id),R=Math.random,pick=a=>a[R()*a.length|0],LX=[-2.4,0,2.4],BEAM_TOP=2.3;
 let save={best:0,wallet:0,outfit:0,sound:true,music:true,hq:true};
@@ -56,7 +57,7 @@ const mats={},mat=c=>mats[c]||(mats[c]=new THREE.MeshLambertMaterial({color:c}))
 function M(g,c,sx,sy,sz,x,y,z,p){const m=new THREE.Mesh(G[g],mat(c));m.scale.set(sx,sy,sz);m.position.set(x,y,z);m.castShadow=sy<4;m.receiveShadow=true;(p||scene).add(m);return m}
 
 const Z=[
-{n:'Green mountain valley',sky:0x8cc8ee,g:0x4f8f3a,far:190},
+{n:'Green mountain valley',sky:0x8cc8ee,g:0x4f8f3a,far:230},
 {n:'Snow mountain pass',sky:0xc5d6e6,g:0xeef4fb,far:130,w:'snow'},
 {n:'Cliff railway',sky:0x9aa6b8,g:0x6b5b4d,far:160,w:'rain'},
 {n:'Himalayan village',sky:0xf4c99a,g:0x8a9a52,far:180},
@@ -74,9 +75,11 @@ function bake(group){group.updateMatrixWorld(true);const parts=new Map();
   const mesh=new THREE.Mesh(out,p.m);mesh.castShadow=p.c;mesh.receiveShadow=true;return mesh})}
 const chunks={},zoneAt=d=>(Math.max(0,d)/350|0)%5;
 // d is the segment's distance along the course
-function dress(s,d){const mode=modeAt(d),zi=zoneAt(d),n=segN++,tunnel=zi==1&&n%12<4,sig=n%5==0,key=[mode,zi,tunnel,sig,n%8].join();
- if(!chunks[key]){const t=new THREE.Group();MODES[mode].build(t,zi,tunnel,sig,n%8);chunks[key]=bake(t)}
- s.clear();for(const m of chunks[key])s.add(m.clone());Object.assign(s.userData,{d,zi,mode})}
+function dress(s,d){const mode=modeAt(d),zi=zoneAt(d),n=segN++,tunnel=zi==1&&n%12<4,sig=n%5==0,edge=valleyEdge(d,zi),valley=zi==0&&mode=='rail',
+  // five valley variants (6 has the waterfall) and two at boundaries, to keep memory and loading low
+  gv=edge?n%2:n%8>3&&n%8!=6?n%8-4:n%8,key=(valley?[mode,zi,edge,gv]:[mode,zi,tunnel,sig,n%8]).join();
+ if(!chunks[key]){const t=new THREE.Group();if(valley)valleyBuild(t,!edge&&gv==0,gv,edge);else MODES[mode].build(t,zi,tunnel,sig,n%8);chunks[key]=bake(t)}
+ s.clear();for(const m of chunks[key])s.add(m.clone());if(edge&&!valley)valleyApron(s,edge);Object.assign(s.userData,{d,zi,mode})}
 MODES.rail.build=(s,zi,...rest)=>{build(s,zi,...rest);if(zi!=1&&zi!=2)for(const x of[-5.8,-4.6])M('box',0xb8c0c8,.1,.14,20,x,-.3,0,s)};
 const segs=[];for(let i=0;i<12;i++){const s=new THREE.Group();s.position.z=20-i*20;scene.add(s);segs.push(s)}
 const peaks=[],rockMat=new THREE.MeshPhongMaterial({vertexColors:true,flatShading:true,shininess:0});
@@ -291,10 +294,11 @@ function loop(now){
  run.shake-=dt;parts.visible=!!z.w;
  if(z.w&&moving){const rain=z.w=='rain';parts.material.size=rain?.07:.14;for(let i=0;i<N;i++){pa[i*3+1]-=(rain?18:3)*dt;pa[i*3+2]+=8*dt;if(pa[i*3+1]<0)pa[i*3+1]=16;if(pa[i*3+2]>9)pa[i*3+2]-=45}pg.attributes.position.needsUpdate=true}
  if(wg){wf.type=run.zi?'lowpass':'bandpass';wf.frequency.value=run.zi?(z.w?900:400)+Math.sin(now/900)*200:1400;wg.gain.value=moving&&save.sound?(z.w?.09:.035):0}
- const q=Math.max(0,run.shake)*.5;cam.position.set(hero.position.x*.6+(R()-.5)*q,5.4+P.y*.35+(R()-.5)*q,10.5);cam.lookAt(hero.position.x*.5,1.6,-7);ropeFrame();homeView();menuFx(now);trekFrame();
+ const q=Math.max(0,run.shake)*.5;cam.position.set(hero.position.x*.6+(R()-.5)*q,5.4+P.y*.35+(R()-.5)*q,10.5);cam.lookAt(hero.position.x*.5,1.6,-7);ropeFrame();homeView();menuFx(now);trekFrame();valleyFrame();
  ren.render(scene,cam)
 }
 // build every scenery variant before play, so no first-time merge stutters a run
-const warm=performance.now(),spare=new THREE.Group();for(let z=0;z<5;z++)for(let i=0;i<120;i++)dress(spare,z*350);segN=0;window.warmMs=performance.now()-warm;
+valleyInit();
+const warm=performance.now(),spare=new THREE.Group();for(let z=0;z<5;z++)for(let i=0;i<120;i++)dress(spare,z?z*350+100:100);for(const d of[300,320,340])for(let i=0;i<2;i++)dress(spare,d);segN=0;window.warmMs=performance.now()-warm;
 reset();quality();show('menu');requestAnimationFrame(loop);
 </script></body></html>
