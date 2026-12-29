@@ -134,8 +134,8 @@ if(THREE.GLTFLoader)new THREE.GLTFLoader().load('assets/runner.glb',gl=>{
  hiker=m;hero.add(m);body.visible=false;tint()},undefined,e=>{const st=e&&e.target&&e.target.status;
  console.warn('Runner model failed, using fallback: assets/runner.glb',location.protocol=='file:'?'cannot load from file://, serve the folder over http':st?'returned HTTP '+st:'request failed or the file is invalid',e)});
 function animate(dt){if(!hiker||state=='pause')return;const dead=state=='dying'||state=='over',sl=!dead&&P.slide>0;
- anim(dead?'Death_A':P.y>0?'Jump_Idle':state=='play'?'Running_A':'Idle');
- hiker.rotation.x=sl?1.25:0;hiker.position.y=sl?.35:0;acts.Running_A.timeScale=1+Math.min(.6,run.d/4000);mixer.update(dt);if(run.swing&&!dead)ropeArms()}
+ anim(run.cause=='gorge'?'Jump_Idle':dead?'Death_A':P.y>0?'Jump_Idle':state=='play'?'Running_A':'Idle');
+ hiker.rotation.x=sl?1.25:0;hiker.position.y=sl?.35:0;acts.Running_A.timeScale=1+Math.min(.6,run.d/4000);mixer.update(dt);if(run.swing&&!dead||run.cause=='gorge')ropeArms()}
 let state='menu' ,obs=[],items=[],P,run;
 function obstacle(type,lane,z){
  const g=new THREE.Group(),o={g,type,h:1,len:1,kind:'jump'};
@@ -192,7 +192,7 @@ $('pb').onclick=e=>{e.target.blur();if(state=='play')show('pause')};
 document.addEventListener('visibilitychange',()=>document.hidden&&state=='play'&&show('pause'));
 
 function overText(){const hit={barrier:'barrier',beam:'low beam',log:'fallen tree',snow:'snow pile',gap:'broken track'}[run.tripped];
- return{train:['Train crash','You ran into a train.'],rock:['Rock crash','You ran into a large rock.'],fall:['Falling rock','A falling rock hit you.'],
+ return{gorge:['Into the gorge','You missed the rope.'],train:['Train crash','You ran into a train.'],rock:['Rock crash','You ran into a large rock.'],fall:['Falling rock','A falling rock hit you.'],
   caught:['Caught!',hit?'You hit a '+hit+' and the officer caught you.':'The officer caught you.']}[run.cause]||['Run over','Your run has ended.']}
 function show(s){
  state=s;$('hud').hidden=s!='play';if(s!='play')$('pw').textContent='';
@@ -216,11 +216,11 @@ function update(dt){
  const zi=(run.d/350|0)%5;if(zi!=run.zi){run.zi=zi;run.banner=3}
  for(const s of segs){s.position.z+=dz;if(s.position.z>30){s.position.z-=240;dress(s,run.d-s.position.z)}}
  for(const p of peaks){p.position.z+=dz*.15;if(p.position.z>20)p.position.z-=200}
- run.next-=dz;if(run.next<=0){const at=run.d+140,m=MODES[modeAt(at)];if(!nearBoundary(at,25))(m.row||row)(-140);run.next=v*.75+8}
+ run.next-=dz;if(run.next<=0){const at=run.d+140,m=MODES[modeAt(at)];if(!nearBoundary(at,25)&&!ropeClear(at))(m.row||row)(-140);run.next=v*.75+8}
  setMode(modeAt(run.d));
  hero.position.x+=(LX[P.lane]-hero.position.x)*Math.min(1,dt*14);body.rotation.z=(hero.position.x-LX[P.lane])*.12;
  P.vy-=30*dt;P.y=Math.max(0,P.y+P.vy*dt);if(!P.y&&P.vy<0)P.vy=0;P.slide-=dt;P.t+=dt*v*.6;
- ropeUpdate();const sl=P.slide>0;hero.position.y=P.y;body.rotation.x=sl?1.25:-.08;body.position.y=sl?.35:0;
+ if(ropeUpdate())return;const sl=P.slide>0;hero.position.y=P.y;body.rotation.x=sl?1.25:-.08;body.position.y=sl?.35:0;
  pose(runner,P.t,P.y>0,sl);
  if(MODES[run.mode].police){const chasing=run.chase>0||run.intro>0;if(!cop.visible&&chasing){cop.visible=true;cop.position.set(hero.position.x,0,12)}
  moveCop(LX[P.lane],dt);
@@ -258,7 +258,8 @@ let last=0;const sky=new THREE.Color();
 function loop(now){
  requestAnimationFrame(loop);const dt=Math.min(.033,(now-last)/1000);last=now;
  if(state=='play')update(dt);
- if(state=='dying'){run.die-=dt;body.rotation.x+=(-1.45-body.rotation.x)*dt*7;const k=Math.min(1,dt*4),got=run.cause=='caught';
+ if(state=='dying'&&run.cause=='gorge'){run.die-=dt;ropeFall(dt);if(run.die<=0)over()}
+ else if(state=='dying'){run.die-=dt;body.rotation.x+=(-1.45-body.rotation.x)*dt*7;const k=Math.min(1,dt*4),got=run.cause=='caught';
   if(run.side!==null)hero.position.x+=(run.side-hero.position.x)*Math.min(1,dt*10);
   hero.position.x=Math.max(LX[0],Math.min(LX[2],hero.position.x));
   cop.position.y-=cop.position.y*k;

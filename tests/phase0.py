@@ -1,4 +1,3 @@
-
 """Phase 0 browser tests. Needs playwright and three@0.128.0.
 Usage: THREE_DIR=node_modules/three python tests/phase0.py [other_index.html for a perf baseline]
 """
@@ -65,6 +64,7 @@ ren.render=()=>{};
 const long=n=>{
  for(let i=0;i<n;i++){
   run.safe=99;
+  window.auto&&auto();
   loop(t+=16);
   if(i%200==0)draw.call(ren,scene,cam);
  }
@@ -103,9 +103,9 @@ TESTS = {
     }""",
 
     'rope swing': """()=>{
-        go();run.d=760;segs.forEach(s=>dress(s,run.d-s.position.z));
+        go();run.d=800;segs.forEach(s=>dress(s,run.d-s.position.z));
         let top=0,police=false,modes=new Set(),ground=0;
-        for(let i=0;i<500&&run.d<900;i++){step(1);top=Math.max(top,P.y);modes.add(run.mode);if(run.d>850&&run.d<890){police=police||cop.visible;if(P.y<.5)ground++}}
+        for(let i=0;i<500&&run.d<940;i++){auto();step(1);top=Math.max(top,P.y);modes.add(run.mode);if(run.d>890&&run.d<930){police=police||cop.visible;if(P.y<.5)ground++}}
         return{top:+top.toFixed(1),coins:run.coins,landed:P.y==0,modes:[...modes],police,groundOverGap:ground}
     }""",
 
@@ -138,6 +138,7 @@ TESTS = {
         let wrong=0;
         for(let i=0;i<9000;i++){
             run.safe=99;
+            auto();
             step(1);
             for(const s of segs){
                 seen.add(s.userData.zi);
@@ -153,6 +154,62 @@ TESTS = {
             wrong,
             cached:Object.keys(chunks).length
         }
+    }""",
+
+    'rope timing (keyboard and swipe)': """()=>{
+        const key=()=>dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp'}));
+        const swipe=()=>{const c=ren.domElement,e=(t,y)=>c.dispatchEvent(new PointerEvent(t,{clientX:200,clientY:y,bubbles:true}));
+            e('pointerdown',300);e('pointermove',260);e('pointerup',260)};
+        const attempt=(c,at,press,lane=1)=>{
+            go();run.d=c-70;P.lane=lane;let done=false;
+            for(let i=0;i<600&&state=='play'&&run.d<c+30;i++){
+                if(!done&&at!==null&&run.d-c>=at){press();done=true}
+                step(1)}
+            return state=='play'&&run.grabbed};
+        const out={};
+        for(const c of[910,2670]){
+            const r={noJump:attempt(c,null,key),early:attempt(c,-55,key),late:attempt(c,-20.5,key),
+                leftLane:attempt(c,-31,key,0),rightLane:attempt(c,-31,key,2),
+                keyboard:attempt(c,-31,key),swipe:attempt(c,-31,swipe),
+                stripeStart:attempt(c,-35.4,key),stripeEnd:attempt(c,-27,key)};
+            const ok=[];for(let at=-60;at<-20;at+=.25)if(attempt(c,at,key))ok.push(at);
+            const v=Math.min(38,15+c/90);
+            r.pressFrom=ok[0];r.pressTo=ok[ok.length-1];
+            r.windowSeconds=+((ok[ok.length-1]-ok[0])/v).toFixed(2);
+            r.unbroken=ok.every((x,i)=>!i||x-ok[i-1]<.3);
+            out[c]=r}
+        return out
+    }""",
+
+    'rope miss, shield, boost and restart': """()=>{
+        const miss=kind=>{go();run.d=860;if(kind)run[kind]=99;run.safe=99;run.chase=5;
+            for(let i=0;i<200&&state=='play';i++)step(1);
+            const at=+(run.d-910).toFixed(1),started=state=='dying'&&run.cause=='gorge',police=cop.visible;
+            step(40);const depth=+hero.position.y.toFixed(1),camZ=+cam.position.z.toFixed(1);
+            step(80);return{at,started,police,depth,camZ,over:state=='over',title:document.querySelector('h1').textContent}};
+        const r={plain:miss(),shield:miss('shield'),boost:miss('boost')};
+        document.querySelector('[data-a=go]').click();step(5);
+        r.restart=state=='play'&&run.cause==''&&hero.position.y==0&&hero.position.z==0&&cam.position.z==10.5&&!run.grabbed;
+        return r
+    }""",
+
+    'pause during swing': """()=>{
+        go();run.d=850;for(let i=0;i<300&&!run.swing;i++){auto();step(1)}
+        step(20);show('pause');const d=run.d,y=P.y;step(60);const frozen=run.d==d&&P.y==y;
+        show('play');for(let i=0;i<300&&run.d<945;i++)step(1);
+        return{frozen,landed:state=='play'&&P.y==0&&!run.swing,score:run.score>100}
+    }""",
+
+    'gorge alignment and clear run-up': """()=>{
+        go();run.next=0;const spans={},bad=new Set();
+        for(let i=0;i<30000&&run.d<6250;i++){
+            run.safe=99;auto();step(1);
+            for(const s of segs)if(s.userData.mode=='rope'){
+                const c=ropeCentre(s.userData.d);(spans[c]=spans[c]||new Set()).add(Math.round(s.userData.d-c))}
+            for(const o of obs)if(!o.seen){o.seen=1;const at=run.d-o.g.position.z/o.k,r=at-ropeCentre(at);
+                if(r>-101&&r<44)bad.add(Math.round(at))}}
+        return{segmentOffsets:Object.fromEntries(Object.entries(spans).map(([c,s])=>[c,[...s].sort((a,b)=>a-b)])),
+            obstaclesOnRunUp:bad.size,alive:state=='play'}
     }""",
 
     'mode transition (dummy swim mode)': """()=>{
@@ -243,7 +300,11 @@ with sync_playwright() as p:
         "for(let i=0;i<n;i++)loop(T+=16);"
         "ren.render=d"
         "};"
-        "window.go=()=>{reset();show('play');run.next=1e9}"
+        "window.go=()=>{reset();show('play');run.next=1e9};"
+        "window.auto=()=>{"
+        "if(typeof ropeCentre!='function'||state!='play')return;"
+        "const r=run.d-ropeCentre(run.d);"
+        "if(r>-33&&r<-28&&P.y<=0){while(P.lane<1)act('r');while(P.lane>1)act('l');act('u')}}"
         "}"
     )
 
